@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guess the Flag (Type to Guess)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<!-- Tone.js for simple sound effects -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.min.js"></script>
+<script>
+tailwind.config = {
+theme: {
+extend: {
+fontFamily: {
+sans: ['Inter', 'sans-serif'],
+},
+colors: {
+'primary': '#3b82f6', // Blue-500
+'secondary': '#10b981', // Emerald-500
+'danger': '#ef4444', // Red-500
+'accent': '#f59e0b', // Amber-500
+}
+}
+}
+}
+</script>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+
+body {
+background-color: #f3f4f6; /* Gray-100 */
+}
+.flag-container {
+width: 100%;
+max-width: 400px;
+/* 3:2 Aspect Ratio */
+aspect-ratio: 3 / 2;
+box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+border-radius: 0.75rem;
+overflow: hidden;
+border: 2px solid #e5e7eb;
+}
+
+.game-button {
+transition: all 0.2s;
+transform-origin: center;
+}
+
+.game-button:hover:not(:disabled) {
+transform: translateY(-2px);
+box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+}
+
+.game-button:active:not(:disabled) {
+transform: translateY(0);
+box-shadow: none;
+}
+
+.hidden-transition {
+opacity: 0;
+transition: opacity 0.5s ease;
+}
+
+/* Custom style for the input field on focus */
+#country-input:focus {
+outline: none;
+border-color: #3b82f6;
+}
+
+/* CSS for the FNAF-style Animation */
+@keyframes static-jiggle {
+0%, 100% { transform: translate(1px, -1px); }
+25% { transform: translate(-2px, 2px); }
+50% { transform: translate(3px, 0px); }
+75% { transform: translate(-1px, -3px); }
+}
+.animatronic-jiggle {
+animation: static-jiggle 0.1s infinite alternate;
+}
+
+/* Custom font color for the display */
+.fnaf-text {
+color: #ffcc00; /* Gold/Yellow color often associated with the character */
+text-shadow: 0 0 5px #ff6600, 0 0 10px #ff6600;
+}
+
+</style>
+</head>
+<body class="font-sans min-h-screen flex items-center justify-center p-4">
+
+<!-- Easter Egg Overlay (Absolute position to cover the screen) -->
+<div id="easter-egg-container" class="fixed inset-0 flex flex-col items-center justify-center bg-gray-900/90 z-50 transition-opacity duration-300 hidden opacity-0">
+<div class="text-white text-center">
+<p class="text-6xl font-extrabold mb-4 animate-pulse fnaf-text">67</p>
+<!-- Using an appropriate emoji for the character -->
+<div id="fredy-display" class="text-[120px] shadow-lg animatronic-jiggle">🐻🎩</div>
+<p class="text-sm mt-4 italic fnaf-text">Was that the bite of 67?</p>
+</div>
+</div>
+
+<!-- Main Game Container -->
+<div class="w-full max-w-2xl bg-white p-6 md:p-10 rounded-xl shadow-2xl space-y-8">
+
+<!-- Developer Credit (Updated for size and clarity) -->
+<div class="text-sm text-right text-gray-700 font-semibold -mt-4">
+Developed by: Cruz Cafolla, Studios: Baboon Inc.
+</div>
+
+<h1 class="text-4xl font-extrabold text-center text-primary">🌍 Guess the Flag!</h1>
+
+<!-- Game Display -->
+<div id="game-area" class="flex flex-col items-center space-y-6">
+
+<div id="flag-display" class="flag-container">
+<!-- Flag image will be loaded here -->
+<img id="current-flag-img" class="w-full h-full object-cover hidden-transition" alt="Flag to guess" onerror="this.src='https://placehold.co/600x400/cccccc/333333?text=Loading...'">
+</div>
+
+<div id="message-box" class="h-10 text-xl font-semibold transition-all duration-300">
+<!-- Feedback messages appear here -->
+</div>
+
+<!-- Difficulty Selector -->
+<div id="level-selector" class="w-full max-w-sm flex flex-col space-y-2">
+<label for="difficulty-level" class="text-lg font-semibold text-gray-700">Choose Difficulty:</label>
+<select id="difficulty-level" class="p-3 border border-gray-300 rounded-lg shadow-inner focus:ring-2 focus:ring-primary focus:border-primary transition bg-white">
+<option value="very_easy">Very Easy (Most Famous Flags)</option>
+<option value="easy">Easy (Well-known Nations)</option>
+<option value="medium" selected>Medium (Standard Knowledge)</option>
+<option value="hard">Hard (Challenging Flags)</option>
+<option value="very_hard">Very Hard (Obscure Flags)</option>
+<option value="all_countries">All Countries (Full Global Challenge)</option>
+</select>
+</div>
+
+<!-- Instruction Text -->
+<p id="skip-instruction" class="text-sm text-gray-500 font-medium hidden">
+Type "pass" to skip the current question.
+</p>
+
+<!-- Text Input and Guess Button (Initially hidden) -->
+<div id="input-container" class="w-full flex flex-col md:flex-row gap-4 hidden">
+<input type="text" id="country-input" placeholder="Type the country name..." class="flex-grow p-3 border border-gray-300 rounded-lg shadow-inner focus:ring-2 focus:ring-primary focus:border-primary transition" onkeyup="if(event.key === 'Enter') checkInput()">
+<button id="guess-button" onclick="checkInput()" class="game-button py-3 px-4 bg-primary text-white font-bold rounded-lg shadow-md hover:bg-blue-600">
+Guess
+</button>
+</div>
+
+<!-- Hint Button and Daily Count -->
+<div id="hint-area" class="w-full flex justify-center items-center gap-4 hidden">
+<button id="hint-button" onclick="handleHint()" class="game-button py-2 px-4 bg-accent text-white font-bold rounded-lg shadow-md hover:bg-amber-600 disabled:opacity-50 disabled:cursor-not-allowed">
+Get Hint
+</button>
+<p id="hints-remaining" class="text-sm font-semibold text-gray-700">Hints Remaining: Loading...</p>
+</div>
+
+<!-- Confirmation Area (for misspelling) -->
+<div id="confirmation-area" class="w-full flex justify-center items-center gap-4 hidden">
+<p id="confirmation-text" class="font-semibold text-lg text-gray-700"></p>
+<button id="confirm-yes" onclick="handleConfirmation(true)" class="py-2 px-4 bg-secondary text-white rounded-lg shadow-md hover:bg-emerald-600 transition">Yes</button>
+<button id="confirm-no" onclick="handleConfirmation(false)" class="py-2 px-4 bg-danger text-white rounded-lg shadow-md hover:bg-red-600 transition">No</button>
+</div>
+
+<!-- Control Button -->
+<button id="start-button" onclick="startGame()" class="game-button w-full md:w-1/2 py-3 bg-secondary text-white font-bold rounded-lg shadow-md hover:bg-emerald-600">
+Start Game
+</button>
+
+<div id="stats" class="text-center text-gray-600 space-y-1">
+<p class="text-2xl font-bold">Score: <span id="current-score" class="text-primary">0</span></p>
+<p class="text-md font-bold">Question: <span id="question-counter" class="text-primary">0</span>/<span id="round-limit-display" class="text-primary">10</span></p>
+<p class="text-md">High Score: <span id="high-score" class="text-accent">N/A</span></p>
+</div>
+
+</div>
+
+<!-- User ID for Debug/Public Score Tracking -->
+<div class="mt-4 text-xs text-center text-gray-400">
+<p>User ID: <span id="user-id-display">Authenticating...</span></p>
+</div>
+</div> <!-- End Main Game Container -->
+
+<!-- Firebase Imports -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, limit, orderBy } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+// Set Firebase log level to debug for troubleshooting
+setLogLevel('Debug');
+
+// --- Firebase Globals Setup ---
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+let db, auth;
+let userId = null;
+let isAuthReady = false;
+
+// Expose game functions globally
+window.startGame = startGame;
+window.checkInput = checkInput;
+window.handleConfirmation = handleConfirmation;
+window.handleHint = handleHint;
+
+// --- Configuration (Updated Trigger Phrase) ---
+const MAX_FUZZY_DISTANCE = 3; // Max Levenshtein distance for spell-check correction
+const DEFAULT_ROUND_LIMIT = 10; // Maximum number of questions for individual difficulty levels
+const EASTER_EGG_PHRASE = "har har har 67"; // <-- TRIGGER PHRASE
+const MAX_DAILY_HINTS = 3; // Max hints per user per day
+
+// Game State (Global in window scope for access)
+window.gameState = {
+currentScore: 0,
+highScore: 0,
+isGameActive: false,
+correctCountryName: null,
+correctCountryAliases: [],
+timer: null,
+maxRetries: 3,
+retryDelay: 1000,
+suggestedMatch: null,
+questionsAnswered: 0,
+currentDifficulty: 'medium',
+dailyHintsUsed: 0,
+MAX_DAILY_HINTS: MAX_DAILY_HINTS, // Keep in state for easy UI access
+};
+
+// --- Tone.js Setup for Easter Egg Sound ---
+let synth;
+try {
+// Use a simple, non-jarring synth
+synth = new Tone.MembraneSynth().toDestination();
+} catch (e) {
+console.warn("Tone.js failed to initialize:", e);
+}
+
+// --- Categorized Flag Data with Aliases (Redistributed for 5 levels) ---
+const FLAG_POOLS = {
+very_easy: [
+{ name: "United States", code: "us", url: "https://flagcdn.com/us.svg", aliases: ["usa", "america"] },
+{ name: "China", code: "cn", url: "https://flagcdn.com/cn.svg", aliases: [] },
+{ name: "India", code: "in", url: "https://flagcdn.com/in.svg", aliases: [] },
+{ name: "Brazil", code: "br", url: "https://flagcdn.com/br.svg", aliases: [] },
+{ name: "Russia", code: "ru", url: "https://flagcdn.com/ru.svg", aliases: [] },
+{ name: "Japan", code: "jp", url: "https://flagcdn.com/jp.svg", aliases: [] },
+{ name: "Germany", code: "de", url: "https://flagcdn.com/de.svg", aliases: [] },
+{ name: "France", code: "fr", url: "https://flagcdn.com/fr.svg", aliases: [] },
+{ name: "United Kingdom", code: "gb", url: "https://flagcdn.com/gb.svg", aliases: ["uk", "great britain"] },
+{ name: "Canada", code: "ca", url: "https://flagcdn.com/ca.svg", aliases: [] },
+{ name: "Australia", code: "au", url: "https://flagcdn.com/au.svg", aliases: [] },
+{ name: "Italy", code: "it", url: "https://flagcdn.com/it.svg", aliases: [] },
+],
+easy: [
+{ name: "Mexico", code: "mx", url: "https://flagcdn.com/mx.svg", aliases: [] },
+{ name: "South Korea", code: "kr", url: "https://flagcdn.com/kr.svg", aliases: [] },
+{ name: "Spain", code: "es", url: "https://flagcdn.com/es.svg", aliases: [] },
+{ name: "South Africa", code: "za", url: "https://flagcdn.com/za.svg", aliases: [] },
+{ name: "Egypt", code: "eg", url: "https://flagcdn.com/eg.svg", aliases: [] },
+{ name: "Nigeria", code: "ng", url: "https://flagcdn.com/ng.svg", aliases: [] },
+{ name: "Turkey", code: "tr", url: "https://flagcdn.com/tr.svg", aliases: [] },
+{ name: "Indonesia", code: "id", url: "https://flagcdn.com/id.svg", aliases: [] },
+{ name: "Argentina", code: "ar", url: "https://flagcdn.com/ar.svg", aliases: [] },
+{ name: "Sweden", code: "se", url: "https://flagcdn.com/se.svg", aliases: [] },
+{ name: "Colombia", code: "co", url: "https://flagcdn.com/co.svg", aliases: [] },
+{ name: "Netherlands", code: "nl", url: "https://flagcdn.com/nl.svg", aliases: [] },
+],
+medium: [
+{ name: "Greece", code: "gr", url: "https://flagcdn.com/gr.svg", aliases: [] },
+{ name: "Poland", code: "pl", url: "https://flagcdn.com/pl.svg", aliases: [] },
+{ name: "Portugal", code: "pt", url: "https://flagcdn.com/pt.svg", aliases: [] },
+{ name: "Chile", code: "cl", url: "https://flagcdn.com/cl.svg", aliases: [] },
+{ name: "Peru", code: "pe", url: "https://flagcdn.com/pe.svg", aliases: [] },
+{ name: "Vietnam", code: "vn", url: "https://flagcdn.com/vn.svg", aliases: [] },
+{ name: "Thailand", code: "th", url: "https://flagcdn.com/th.svg", aliases: [] },
+{ name: "Malaysia", code: "my", url: "https://flagcdn.com/my.svg", aliases: [] },
+{ name: "Morocco", code: "ma", url: "https://flagcdn.com/ma.svg", aliases: [] },
+{ name: "Kenya", code: "ke", url: "https://flagcdn.com/ke.svg", aliases: [] },
+{ name: "New Zealand", code: "nz", url: "https://flagcdn.com/nz.svg", aliases: [] },
+{ name: "Ireland", code: "ie", url: "https://flagcdn.com/ie.svg", aliases: [] },
+],
+hard: [
+{ name: "Austria", code: "at", url: "https://flagcdn.com/at.svg", aliases: [] },
+{ name: "Switzerland", code: "ch", url: "https://flagcdn.com/ch.svg", aliases: [] },
+{ name: "Hungary", code: "hu", url: "https://flagcdn.com/hu.svg", aliases: [] },
+{ name: "Czechia", code: "cz", url: "https://flagcdn.com/cz.svg", aliases: ["czech republic"] },
+{ name: "Vanuatu", code: "vu", url: "https://flagcdn.com/vu.svg", aliases: [] },
+{ name: "Bhutan", code: "bt", url: "https://flagcdn.com/bt.svg", aliases: [] },
+{ name: "Monaco", code: "mc", url: "https://flagcdn.com/mc.svg", aliases: [] },
+{ name: "Liechtenstein", code: "li", url: "https://flagcdn.com/li.svg", aliases: [] },
+{ name: "San Marino", code: "sm", url: "https://flagcdn.com/sm.svg", aliases: [] },
+{ name: "Samoa", code: "ws", url: "https://flagcdn.com/ws.svg", aliases: [] },
+{ name: "Fiji", code: "fj", url: "https://flagcdn.com/fj.svg", aliases: [] },
+{ name: "Eritrea", code: "er", url: "https://flagcdn.com/er.svg", aliases: [] },
+],
+very_hard: [
+{ name: "Belize", code: "bz", url: "https://flagcdn.com/bz.svg", aliases: [] },
+{ name: "Guyana", code: "gy", url: "https://flagcdn.com/gy.svg", aliases: [] },
+{ name: "Suriname", code: "sr", url: "https://flagcdn.com/sr.svg", aliases: [] },
+{ name: "Djibouti", code: "dj", url: "https://flagcdn.com/dj.svg", aliases: [] },
+{ name: "Tuvalu", code: "tv", url: "https://flagcdn.com/tv.svg", aliases: [] },
+{ name: "Kiribati", code: "ki", url: "https://flagcdn.com/ki.svg", aliases: [] },
+{ name: "Luxembourg", code: "lu", url: "https://flagcdn.com/lu.svg", aliases: [] },
+{ name: "Malta", code: "mt", url: "https://flagcdn.com/mt.svg", aliases: [] },
+{ name: "Andorra", code: "ad", url: "https://flagcdn.com/ad.svg", aliases: [] },
+{ name: "Mauritania", code: "mr", url: "https://flagcdn.com/mr.svg", aliases: [] },
+{ name: "Gabon", code: "ga", url: "https://flagcdn.com/ga.svg", aliases: [] },
+{ name: "Seychelles", code: "sc", url: "https://flagcdn.com/sc.svg", aliases: [] },
+],
+};
+
+const ALL_COUNTRIES_FLAGS = Object.values(FLAG_POOLS).flat();
+const GLOBAL_ROUND_LIMIT = ALL_COUNTRIES_FLAGS.length;
+
+// Consolidate all country names (main name + aliases) for fuzzy matching across all levels
+const ALL_COUNTRY_NAMES = ALL_COUNTRIES_FLAGS
+.flatMap(f => [f.name.toLowerCase(), ...f.aliases.map(a => a.toLowerCase())])
+.filter((value, index, self) => self.indexOf(value) === index); // Ensure uniqueness
+
+// Array of flags selected for the current round
+let currentRoundFlags = [];
+let currentFlagIndex = 0;
+
+
+// --- Utility Functions ---
+
+// Gets today's date string (YYYY-MM-DD) for daily reset logic
+function getTodayDateString() {
+return new Date().toISOString().split('T')[0];
+}
+
+// Simple Fisher-Yates shuffle
+function shuffleArray(array) {
+for (let i = array.length - 1; i > 0; i--) {
+const j = Math.floor(Math.random() * (i + 1));
+[array[i], array[j]] = [array[j], array[i]];
+}
+}
+
+// Levenshtein distance function (for fuzzy matching)
+function levenshteinDistance(a, b) {
+const an = a.length;
+const bn = b.length;
+if (an === 0) return bn;
+if (bn === 0) return an;
+const matrix = [];
+
+for (let i = 0; i <= an; i++) {
+matrix[i] = [i];
+}
+for (let j = 0; j <= bn; j++) {
+matrix[0][j] = j;
+}
+
+for (let i = 1; i <= an; i++) {
+for (let j = 1; j <= bn; j++) {
+const cost = a[i - 1].toLowerCase() === b[j - 1].toLowerCase() ? 0 : 1;
+matrix[i][j] = Math.min(
+matrix[i - 1][j] + 1, // deletion
+matrix[i][j - 1] + 1, // insertion
+matrix[i - 1][j - 1] + cost // substitution
+);
+}
+}
+return matrix[an][bn];
+}
+
+// Exponential backoff retry wrapper
+async function retryFetch(fn, retries = 0) {
+try {
+return await fn();
+} catch (error) {
+if (retries < window.gameState.maxRetries) {
+const delay = window.gameState.retryDelay * Math.pow(2, retries);
+console.warn(`Attempt ${retries + 1} failed. Retrying in ${delay}ms...`, error.message);
+await new Promise(resolve => setTimeout(resolve, delay));
+return retryFetch(fn, retries + 1);
+} else {
+console.error("All retries failed.", error);
+throw error;
+}
+}
+}
+
+// --- Firebase/Score Functions ---
+
+const PUBLIC_SCORES_PATH = `artifacts/${appId}/public/data/flag_game_scores`;
+const DAILY_GAME_DATA_PATH = (uid) => `artifacts/${appId}/users/${uid}/game_data/hints_status`;
+
+async function saveHighScore(score) {
+if (!userId || !db) {
+console.warn("Firestore not ready or user not authenticated. Cannot save score.");
+return;
+}
+
+const scoreRef = doc(db, PUBLIC_SCORES_PATH, userId);
+
+await retryFetch(() => setDoc(scoreRef, {
+userId: userId,
+score: score,
+timestamp: Date.now(),
+}, { merge: true }));
+
+console.log(`High score (${score}) saved for user ${userId}`);
+}
+
+function loadHighScores() {
+if (!userId || !db) {
+console.warn("Firestore not ready. Cannot load high scores.");
+return () => {};
+}
+
+const q = collection(db, PUBLIC_SCORES_PATH);
+
+// Listen for changes in the scores collection
+const unsubscribe = onSnapshot(q, (snapshot) => {
+let currentHighestScore = 0;
+
+// Find the single highest score among all users
+snapshot.forEach(doc => {
+const data = doc.data();
+if (data.score > currentHighestScore) {
+currentHighestScore = data.score;
+}
+});
+
+window.gameState.highScore = currentHighestScore;
+document.getElementById('high-score').textContent = currentHighestScore.toString();
+
+console.log("High scores updated. Current highest score:", currentHighestScore);
+}, (error) => {
+console.error("Error listening to high scores:", error);
+});
+
+return unsubscribe; // Return the unsubscribe function
+}
+
+async function loadHintStatus() {
+if (!userId || !db) {
+console.warn("Firestore not ready. Cannot load hint status.");
+return;
+}
+
+const hintRef = doc(db, DAILY_GAME_DATA_PATH(userId));
+
+try {
+const docSnap = await retryFetch(() => getDoc(hintRef));
+const today = getTodayDateString();
+
+if (docSnap.exists()) {
+const data = docSnap.data();
+const lastDate = data.lastHintDate;
+
+if (lastDate === today) {
+window.gameState.dailyHintsUsed = data.hintsUsed || 0;
+} else {
+// Reset if it's a new day
+window.gameState.dailyHintsUsed = 0;
+// No need to immediately save; saveHintStatus is called when a hint is used.
+}
+} else {
+// Initialize if no document exists
+window.gameState.dailyHintsUsed = 0;
+}
+
+} catch (error) {
+console.error("Error loading hint status:", error);
+}
+updateHintDisplay();
+}
+
+async function saveHintStatus(usedCount) {
+if (!userId || !db) {
+console.warn("Firestore not ready. Cannot save hint status.");
+return;
+}
+
+const hintRef = doc(db, DAILY_GAME_DATA_PATH(userId));
+const today = getTodayDateString();
+
+await retryFetch(() => setDoc(hintRef, {
+hintsUsed: usedCount,
+lastHintDate: today,
+}, { merge: true }));
+
+console.log(`Hint status saved: ${usedCount} used today.`);
+}
+
+// --- Game Logic ---
+
+function updateScoreDisplay() {
+// Get the current round limit displayed in the UI
+const currentRoundLimit = parseInt(document.getElementById('round-limit-display').textContent) || DEFAULT_ROUND_LIMIT;
+
+document.getElementById('current-score').textContent = window.gameState.currentScore;
+// Display the *next* question number, but cap it at the limit
+const displayQuestionNumber = Math.min(window.gameState.questionsAnswered + 1, currentRoundLimit);
+document.getElementById('question-counter').textContent = displayQuestionNumber;
+document.getElementById('high-score').textContent = window.gameState.highScore.toString();
+}
+
+function updateHintDisplay() {
+const used = window.gameState.dailyHintsUsed;
+const max = window.gameState.MAX_DAILY_HINTS;
+const remaining = max - used;
+
+const hintDisplay = document.getElementById('hints-remaining');
+const hintButton = document.getElementById('hint-button');
+
+hintDisplay.textContent = `Hints Remaining: ${remaining}/${max}`;
+
+if (remaining <= 0) {
+hintButton.disabled = true;
+hintDisplay.classList.remove('text-gray-700');
+hintDisplay.classList.add('text-danger');
+} else {
+hintButton.disabled = false;
+hintDisplay.classList.remove('text-danger');
+hintDisplay.classList.add('text-gray-700');
+}
+}
+
+
+function displayMessage(text, isError = false) {
+const msgBox = document.getElementById('message-box');
+msgBox.textContent = text;
+if (isError) {
+msgBox.className = 'h-10 text-xl font-semibold text-danger transition-all duration-300';
+} else {
+msgBox.className = 'h-10 text-xl font-semibold text-secondary transition-all duration-300';
+}
+}
+
+function clearMessage() {
+document.getElementById('message-box').textContent = '';
+}
+
+function setInputEnabled(enabled) {
+document.getElementById('country-input').disabled = !enabled;
+document.getElementById('guess-button').disabled = !enabled;
+if (enabled) {
+document.getElementById('country-input').focus();
+}
+}
+
+// Handles setting up the next flag or ending the round
+function loadNextQuestion() {
+clearTimeout(window.gameState.timer);
+
+// Get the current round limit displayed in the UI
+const currentRoundLimit = parseInt(document.getElementById('round-limit-display').textContent) || DEFAULT_ROUND_LIMIT;
+
+// 1. Check if the round is finished
+if (window.gameState.questionsAnswered >= currentRoundLimit) {
+finishRound(currentRoundLimit);
+return;
+}
+
+clearMessage();
+document.getElementById('country-input').value = '';
+document.getElementById('confirmation-area').classList.add('hidden');
+setInputEnabled(true);
+document.getElementById('current-flag-img').classList.add('hidden-transition');
+
+// Re-enable hint button if hints are available (only updates UI, state check is in handleHint)
+updateHintDisplay();
+
+// 2. Select the current target country from the shuffled list
+const targetCountry = currentRoundFlags[currentFlagIndex];
+window.gameState.correctCountryName = targetCountry.name;
+window.gameState.correctCountryAliases = targetCountry.aliases || []; // Store aliases
+window.gameState.suggestedMatch = null;
+
+// Move to the next index for the next question
+currentFlagIndex++;
+
+// 3. Render the flag
+const flagImg = document.getElementById('current-flag-img');
+flagImg.src = targetCountry.url;
+flagImg.onload = () => {
+flagImg.classList.remove('hidden-transition');
+};
+flagImg.onerror = () => {
+flagImg.src = `https://placehold.co/600x400/ef4444/ffffff?text=Flag+Loading+Error`;
+console.error("Failed to load flag image:", targetCountry.url);
+displayMessage("Flag image failed to load. Skipping question.", true);
+// Skip this question (increment questionsAnswered for counting)
+window.gameState.questionsAnswered++;
+updateScoreDisplay();
+setTimeout(loadNextQuestion, 2000);
+}
+
+updateScoreDisplay(); // Update counter to show the question being loaded
+}
+
+// --- Hint Feature Implementation ---
+function handleHint() {
+if (!window.gameState.isGameActive || window.gameState.dailyHintsUsed >= window.gameState.MAX_DAILY_HINTS) {
+displayMessage("No hints remaining for today!", true);
+return;
+}
+
+const correctName = window.gameState.correctCountryName;
+// Get the first letter and capitalize it for presentation
+const firstLetter = correctName.charAt(0).toUpperCase();
+
+// Reveal the hint
+displayMessage(`Hint: The country name starts with the letter "${firstLetter}".`, false);
+
+// Update state and save to Firestore
+window.gameState.dailyHintsUsed++;
+saveHintStatus(window.gameState.dailyHintsUsed);
+updateHintDisplay();
+
+// Disable the hint button immediately after use until the next question loads
+document.getElementById('hint-button').disabled = true;
+}
+
+// --- Easter Egg Feature Implementation (Updated) ---
+function activateEasterEgg() {
+if (!window.gameState.isGameActive) return;
+
+setInputEnabled(false);
+clearMessage();
+clearTimeout(window.gameState.timer);
+
+const eggContainer = document.getElementById('easter-egg-container');
+const fredyDisplay = document.getElementById('fredy-display');
+
+// Show the Easter Egg UI with animation
+eggContainer.classList.remove('hidden');
+// Force transition/opacity change
+setTimeout(() => eggContainer.classList.remove('opacity-0'), 10);
+fredyDisplay.classList.add('animatronic-jiggle');
+
+// Play a simple, FNAF-style noise sequence (e.g., a low, sudden synth bass)
+if (synth) {
+const now = Tone.now();
+synth.triggerAttackRelease("C1", "16n", now, 1.5); // A sudden, low note
+synth.triggerAttackRelease("F#1", "16n", now + 0.1, 1.5); // Slightly dissonant second note
+}
+
+// The user requested 4 seconds
+window.gameState.timer = setTimeout(() => {
+// Hide and clean up
+eggContainer.classList.add('opacity-0');
+
+// Wait for fade-out before hiding completely
+setTimeout(() => {
+eggContainer.classList.add('hidden');
+fredyDisplay.classList.remove('animatronic-jiggle');
+}, 300);
+
+// Treat this secret action as a skip to continue the game flow.
+handlePass(true); // Skip showing the standard "Passed!" message
+
+}, 4000);
+}
+
+function checkInput() {
+if (!window.gameState.isGameActive) return;
+
+const inputElement = document.getElementById('country-input');
+const userGuess = inputElement.value.trim();
+
+if (userGuess === '') {
+displayMessage("Please type a country name or 'pass'.", true);
+return;
+}
+
+const normalizedGuess = userGuess.toLowerCase();
+
+// --- Easter Egg Check ---
+if (normalizedGuess === EASTER_EGG_PHRASE) {
+activateEasterEgg();
+return;
+}
+
+// --- Check for Pass ---
+if (normalizedGuess === 'pass') {
+handlePass(false);
+return;
+}
+
+const correctName = window.gameState.correctCountryName;
+const normalizedCorrectName = correctName.toLowerCase();
+
+// 1. Check for exact match (full name or alias)
+const isCorrect = (normalizedGuess === normalizedCorrectName) ||
+window.gameState.correctCountryAliases.some(alias => normalizedGuess === alias.toLowerCase());
+
+if (isCorrect) {
+handleCorrectAnswer();
+return;
+}
+
+// 2. Check for fuzzy match (spell check)
+let bestMatch = null;
+let minDistance = Infinity;
+
+// Find the closest country name/alias
+ALL_COUNTRY_NAMES.forEach(countryName => {
+const distance = levenshteinDistance(normalizedGuess, countryName);
+if (distance < minDistance) {
+minDistance = distance;
+bestMatch = countryName;
+}
+});
+
+// If the closest match is within the acceptable distance
+if (minDistance > 0 && minDistance <= MAX_FUZZY_DISTANCE) {
+// Find the full, capitalized, user-facing name associated with the bestMatch
+let suggestedCountryData = ALL_COUNTRIES_FLAGS.find(f =>
+f.name.toLowerCase() === bestMatch ||
+(f.aliases && f.aliases.map(a => a.toLowerCase()).includes(bestMatch))
+);
+
+// Get the main name for display
+const suggestedCountry = suggestedCountryData ? suggestedCountryData.name : null;
+
+// Check if the suggested country is the correct answer
+if (suggestedCountry === correctName) {
+window.gameState.suggestedMatch = suggestedCountry;
+setInputEnabled(false);
+
+document.getElementById('confirmation-text').textContent = `Did you mean "${suggestedCountry}"?`;
+document.getElementById('confirmation-area').classList.remove('hidden');
+clearMessage();
+return;
+}
+}
+
+// 3. If it's not an exact match/alias AND not a correct fuzzy match
+handleIncorrectAnswer();
+}
+
+function handleConfirmation(isConfirmed) {
+document.getElementById('confirmation-area').classList.add('hidden');
+setInputEnabled(false); // Disable input while timer runs
+
+// Increment the question counter as the guess/confirmation process is complete
+window.gameState.questionsAnswered++;
+
+if (isConfirmed) {
+// Treat the confirmed fuzzy match as correct
+displayMessage(`Accepted! You meant ${window.gameState.suggestedMatch}.`, false);
+handleCorrectAnswer(true);
+} else {
+// User said No, they did not mean the suggested word. It's incorrect.
+displayMessage(`Incorrect guess! The correct flag was ${window.gameState.correctCountryName}.`, true);
+// No score change for incorrect answer
+updateScoreDisplay();
+window.gameState.timer = setTimeout(loadNextQuestion, 1500);
+}
+window.gameState.suggestedMatch = null;
+}
+
+function handleCorrectAnswer(isFuzzy = false) {
+window.gameState.currentScore++;
+window.gameState.questionsAnswered++; // Increment question count
+
+if (!isFuzzy) {
+displayMessage("Correct! Well done!", false);
+}
+
+// Update high score if necessary
+if (window.gameState.currentScore > window.gameState.highScore) {
+window.gameState.highScore = window.gameState.currentScore;
+saveHighScore(window.gameState.currentScore);
+}
+
+updateScoreDisplay();
+setInputEnabled(false);
+
+// Load next question after a delay
+window.gameState.timer = setTimeout(loadNextQuestion, 1500);
+}
+
+// --- Handle Pass Feature (Updated to support silent pass after Easter Egg) ---
+function handlePass(skipMessage = false) {
+window.gameState.questionsAnswered++; // Increment question count
+
+if (!skipMessage) {
+displayMessage(`Passed! The correct answer was ${window.gameState.correctCountryName}.`, true);
+}
+
+updateScoreDisplay();
+setInputEnabled(false);
+
+// Load next question after a delay
+// If the message was skipped (i.e., called from Easter Egg), load next immediately after the 4s timer ends
+const delay = skipMessage ? 0 : 1500;
+window.gameState.timer = setTimeout(loadNextQuestion, delay);
+}
+
+function handleIncorrectAnswer(showMessage = true) {
+window.gameState.questionsAnswered++; // Increment question count
+
+if (showMessage) {
+// Game does not end, just shows the correct answer and moves on
+displayMessage(`Wrong! The correct answer was ${window.gameState.correctCountryName}.`, true);
+}
+updateScoreDisplay();
+setInputEnabled(false);
+
+// Load next question after a delay
+window.gameState.timer = setTimeout(loadNextQuestion, 1500);
+}
+
+// Function to handle the end of the round
+function finishRound(roundLimit) {
+displayMessage(`Round Complete! Final Score: ${window.gameState.currentScore} out of ${roundLimit}.`, false);
+endGame();
+}
+
+
+function startGame() {
+clearTimeout(window.gameState.timer);
+window.gameState.currentScore = 0;
+window.gameState.questionsAnswered = 0;
+currentFlagIndex = 0;
+
+// Get selected difficulty level
+const difficultySelect = document.getElementById('difficulty-level');
+const selectedLevel = difficultySelect.value;
+window.gameState.currentDifficulty = selectedLevel;
+
+let roundLimit;
+let flagPool;
+
+if (selectedLevel === 'all_countries') {
+roundLimit = GLOBAL_ROUND_LIMIT;
+flagPool = ALL_COUNTRIES_FLAGS;
+} else {
+roundLimit = DEFAULT_ROUND_LIMIT;
+flagPool = FLAG_POOLS[selectedLevel];
+}
+
+
+// 1. Select and shuffle the flags for this round based on difficulty
+const shuffledFlags = [...flagPool];
+shuffleArray(shuffledFlags);
+// Slice the first 'roundLimit' flags
+currentRoundFlags = shuffledFlags.slice(0, roundLimit);
+
+updateScoreDisplay();
+window.gameState.isGameActive = true;
+
+// Update UI visibility and control button
+document.getElementById('level-selector').classList.add('hidden');
+document.getElementById('input-container').classList.remove('hidden');
+document.getElementById('skip-instruction').classList.remove('hidden'); // Show instruction
+document.getElementById('hint-area').classList.remove('hidden'); // Show Hint Area
+updateHintDisplay(); // Make sure the display is fresh
+
+// Set the dynamic round limit in the display element
+document.getElementById('round-limit-display').textContent = roundLimit;
+document.getElementById('start-button').textContent = "End Game";
+document.getElementById('start-button').onclick = endGame;
+document.getElementById('start-button').classList.remove('bg-secondary', 'hover:bg-emerald-600');
+document.getElementById('start-button').classList.add('bg-danger', 'hover:bg-red-600');
+
+// Start the first question
+window.gameState.questionsAnswered = 0;
+loadNextQuestion();
+}
+
+function endGame() {
+clearTimeout(window.gameState.timer);
+window.gameState.isGameActive = false;
+
+// Hide confirmation, input, hint area, and disable input
+document.getElementById('confirmation-area').classList.add('hidden');
+document.getElementById('input-container').classList.add('hidden');
+document.getElementById('skip-instruction').classList.add('hidden'); // Hide instruction
+document.getElementById('hint-area').classList.add('hidden'); // Hide Hint Area
+setInputEnabled(false);
+
+// Ensure final score is saved if it's a new high score
+if (window.gameState.currentScore > window.gameState.highScore) {
+window.gameState.highScore = window.gameState.currentScore;
+saveHighScore(window.gameState.currentScore);
+}
+updateScoreDisplay(); // Refresh the final score
+
+// Restore Start Button and Level Selector
+document.getElementById('level-selector').classList.remove('hidden');
+document.getElementById('start-button').textContent = "Play Again";
+document.getElementById('start-button').onclick = startGame;
+document.getElementById('start-button').classList.remove('bg-danger', 'hover:bg-red-600');
+document.getElementById('start-button').classList.add('bg-secondary', 'hover:bg-emerald-600');
+}
+
+// --- Initialization ---
+
+async function initFirebase() {
+if (!Object.keys(firebaseConfig).length) {
+console.error("Firebase config is missing. Running in non-persistent mode.");
+document.getElementById('user-id-display').textContent = "Persistence Disabled (Config Missing)";
+isAuthReady = true;
+return;
+}
+
+try {
+const app = initializeApp(firebaseConfig);
+db = getFirestore(app);
+auth = getAuth(app);
+
+let unsubscribeScores = null;
+
+onAuthStateChanged(auth, async (user) => {
+if (user) {
+userId = user.uid;
+document.getElementById('user-id-display').textContent = userId;
+isAuthReady = true;
+console.log("Authentication successful. User ID:", userId);
+
+// Load scores only once authentication is ready
+if (unsubscribeScores) {
+unsubscribeScores();
+}
+unsubscribeScores = loadHighScores();
+await loadHintStatus(); // Load and check daily hint status
+
+} else {
+userId = null;
+document.getElementById('user-id-display').textContent = "Signed out";
+isAuthReady = true;
+if (unsubscribeScores) {
+unsubscribeScores();
+}
+}
+});
+
+// Sign in with provided token or anonymously
+if (initialAuthToken) {
+await retryFetch(() => signInWithCustomToken(auth, initialAuthToken));
+} else {
+await retryFetch(() => signInAnonymously(auth));
+}
+
+} catch (error) {
+console.error("Error initializing Firebase or signing in:", error);
+document.getElementById('user-id-display').textContent = "Auth Error";
+isAuthReady = true;
+}
+}
+
+// Run initialization
+initFirebase();
+
+</script>
+</body>
+</html>
